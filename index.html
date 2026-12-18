@@ -180,7 +180,13 @@ h2{font-size:min(6.1svh,52px)}
 .chick{height:32%}
 .chick:nth-child(1){left:63%}.chick:nth-child(2){left:76%}.chick:nth-child(3){left:89%}
 #home:has(.hide:not([hidden])) #flock{left:0}
-#home:has(.hide:not([hidden])) .chick{display:none}
+#home.seeking .hide:nth-child(1){left:14%;top:64%}
+#home.seeking .hide:nth-child(2){left:86%;top:66%}
+#home.seeking .hide:nth-child(3){left:12%;top:84%}
+#counter{width:100%}
+#counter .row{gap:clamp(6px,2vw,12px)}
+#counter .row .chef,#counter .row .soup{width:min(34%,225px)}
+#counter .row>i[data-art="1"]{width:min(22%,100px)}
 #sky .note{width:43px}
 }
 
@@ -523,12 +529,16 @@ function sky(){
  }
 
 }
-let helper=false
+let helper=false,shownStory,shownFlock
 function home(){
  const n=found(),hunt=s.started&&n<3
  $('#tag').textContent=won()?(s.night?'แตะดาวทั้ง 5 ดวงเพื่อเล่นเพลงกับปิโกะ':'ซุปหมดชามแล้ว ลูกเป็ดอิ่มครบแก๊ง!'):hunt?'แตะลูกเป็ดที่ซ่อนอยู่ในฟาร์ม • เจอแล้ว '+n+'/3':n===3?'ลูกเป็ดมาครบแล้ว ไปทำซุปกัน!':'ตามหาลูกเป็ด แล้วทำซุปมื้อพิเศษกัน'
  $('#start').textContent=won()?'เปิดสมุดดาว':!s.started?'เริ่มผจญภัย':hunt?(helper?'ซ่อนคำใบ้':'ขอคำใบ้'):picked()===3?'ไปครัวปิกนิก':'ไปปลูกผัก'
- $('#babies').innerHTML=ids.filter(i=>!hunt||s.found[i]).map(i=>'<button class="chick" data-bird="'+i+'" aria-label="ลูกเป็ดตัวที่ '+(i+1)+'"><span class="wish" aria-hidden="true"></span>'+art(1)+'</button>').join('')
+ // Keep free-play progress and keyboard focus while working in other scenes.
+ const roster=ids.filter(i=>!hunt||s.found[i])
+ const redraw=shownStory!==s||shownFlock!==roster.join()
+ shownStory=s;shownFlock=roster.join()
+ if(redraw)$('#babies').innerHTML=roster.map(i=>'<button class="chick" data-bird="'+i+'" aria-label="ลูกเป็ดตัวที่ '+(i+1)+'"><span class="wish" aria-hidden="true"></span>'+art(1)+'</button>').join('')
  $('#hiding').innerHTML=hunt?ids.map(i=>'<button class="hide '+(helper?'help':'')+'" style="--lag:-'+(i+1)*.6+'s" aria-label="หาลูกเป็ดตัวที่ '+(i+1)+'" '+(s.found[i]?'hidden':'')+'>'+art(1)+'</button>').join(''):''
  all('.hide').forEach((b,i)=>b.onclick=()=>{
  if(s.found[i])return
@@ -537,7 +547,7 @@ function home(){
  else toast(['เจอน้องไข่ตุ๋นแล้ว!','ข้าวปั้นอยู่นี่เอง!','จับได้แล้ว เจ้าข้าวโพด!'][i])
  refresh()
  })
- sky();draw();$('#flock').dispatchEvent(new Event('regroup'))
+ sky();draw();if(redraw)$('#flock').dispatchEvent(new Event('regroup'))
 }
 function begin(){s.started=true;helper=false;burst($('#start'),'✦');tone(670);refresh()}
 $('#start').onclick=()=>{
@@ -705,9 +715,13 @@ function lobby(){
  else $('#goFarm').onclick=()=>{fair.close();go('home')}
 }
 function launch(i){active=i;tone(520);games[i][4]()}
-function finish(score,pass=true){
+function finish(score,pass=true,delay=0){
  const i=active,previous=record[i],improved=pass&&(!previous||(i===0?score>previous:score<previous))
  if(improved){record[i]=score;persist()}
+ // Save on the winning move. Only the result view waits for the animation.
+ if(delay){$('#album').innerHTML=art(2)+' สติกเกอร์ '+total()+'/4';draw();return setTimeout(showResult,delay)}
+ showResult()
+ function showResult(){
  const what=['รับได้ ','เปิดไพ่ ','หมุนท่อ ','เดิน '][i]+score+units[i]
  if(pass)chime();else tone(310)
  const msg=pass?(previous?'ทำสำเร็จอีกแล้ว!':'รับสติกเกอร์'+stickers[i]+'!'):'อีกนิดเดียว!'
@@ -715,6 +729,7 @@ function finish(score,pass=true){
  $('#retry').onclick=()=>launch(i)
  $('#moreGames').onclick=lobby
  if(pass)$('#decorate').onclick=decorate
+ }
 }
 document.addEventListener('click',e=>{
  if(!e.target.closest('[data-fair]'))return
@@ -765,7 +780,7 @@ function cards(){
  if(values[i]===values[other]){
  matched++;tone(880,.12)
  for(const j of [i,other]){tiles[j].classList.add('match');tiles[j].disabled=true}
- if(matched===6)delay=setTimeout(()=>finish(moves),500)
+ if(matched===6)delay=finish(moves,true,500)
  }else{locked=true;delay=setTimeout(()=>{cover(i);cover(other);locked=false},750)}
  stats()
  })
@@ -849,7 +864,7 @@ function pipes(){
  el.firstElementChild.style.transform='rotate('+piece.rot*90+'deg)'
  })
  $('.fline').innerHTML='<b>หมุน '+turns+' ครั้ง</b><span>'+(done?'น้ำถึงต้นกล้าแล้ว!':wet.size?'น้ำไหลผ่าน '+wet.size+' ช่อง':'เริ่มจากซ้ายแถวกลาง')+'</span>'
- if(done){$('#clue').disabled=true;$('#another').disabled=true;delay=setTimeout(()=>finish(turns),650)}
+ if(done){$('#clue').disabled=true;$('#another').disabled=true;delay=finish(turns,true,650)}
  }
  tiles.forEach((el,i)=>el.onclick=()=>{if(done)return;tiles.forEach(tile=>tile.classList.remove('hinted'));pieces[i].rot++;turns++;tone(410+45*(pieces[i].rot%4));check()})
  $('#clue').onclick=()=>{
@@ -894,7 +909,7 @@ function maze(){
  if(done||!links[at].includes(d))return
  at=neighbor(at,d,w,h);visited.add(at);steps++
  if(eggs.delete(at)){tone(660);tone(880,.1)}else tone(290+30*d)
- if(at===last&&!eggs.size){done=true;delay=setTimeout(()=>finish(steps),450)}
+ if(at===last&&!eggs.size){done=true;delay=finish(steps,true,450)}
  render()
  }
  directions.forEach(b=>b.onclick=()=>walk(+b.dataset.way))
@@ -913,7 +928,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)), center=r=>r.left+r.width/2
 const set=(el,k,v)=>el.style.setProperty('--'+k,v)
 let birds=[],w,size,small,rest,goal,side=1,request=0,prev=0,trackX,foot=1,seek=false
 let followTimer,followX,playUntil=0
-let hand=null,food=null,feeding=false,selected=null,likes=[],full=new Set(),ignore=0
+let hand=null,food=null,feeding=false,selected=null,likes=[0,1,2],full=new Set(),suppressClick=null
 let hush,smile,returnTimer,chorus,pat=0,lastPat=0,overX=0,hoverTime=0,visited=new Set()
 function quietTalk(){clearTimeout(hush);talk.hidden=true}
 function say(msg,who=piko,duration=2300){
@@ -1047,9 +1062,15 @@ function petMove(e){
  }
 }
 function release(){
- if(hand?.moved){ignore=performance.now()+350;lead(goal)}
+ if(hand?.moved){suppressClick=piko;lead(goal)}
  hand=null
 }
+// Suppress only the click generated by this drag, never the next tap.
+scene.addEventListener('pointerdown',()=>{suppressClick=null},true)
+scene.addEventListener('click',e=>{
+ if(e.detail&&suppressClick?.contains(e.target)){e.stopPropagation();e.preventDefault()}
+ suppressClick=null
+},true)
 piko.onpointerdown=e=>{
  if(!e.isPrimary||e.button!==0||feeding||seek)return
  stopFollow();hand={id:e.pointerId,x:e.clientX,origin:birds[0].x,moved:false}
@@ -1060,7 +1081,7 @@ piko.onkeydown=e=>{
  if(!['ArrowLeft','ArrowRight'].includes(e.key)||feeding||seek)return
  e.preventDefault();lead(goal+(e.key==='ArrowLeft'?-1:1)*w*.12)
 }
-piko.onclick=e=>{if(!e.detail||performance.now()>ignore)pet()}
+piko.onclick=pet
 scene.addEventListener('pointermove',e=>{
  if(!e.isPrimary)return
  look(e.clientX,e.clientY)
@@ -1118,17 +1139,19 @@ function cancelFood(){
  all('.recipient').forEach(el=>el.classList.remove('recipient'))
 }
 function closeTray(){
- cancelFood();quietTalk();feeding=false;selected=null;full.clear();likes=[0,1,2]
+ cancelFood();quietTalk();feeding=false;selected=null;full.clear()
  scene.classList.remove('feeding');tray.hidden=true;serve.setAttribute('aria-expanded','false')
  all('.chick').forEach(el=>wish(el,+el.dataset.bird));draw()
 }
-function snacks(){
+function snacks(replay=false){
  if(seek)return
  stopFollow();clearTimeout(returnTimer);cancelFood();quietTalk();visited.clear()
  feeding=true;full.clear();selected=null
  scene.classList.add('feeding');tray.hidden=false;serve.setAttribute('aria-expanded','true')
- const last=likes.join()
- do{likes=[0,1,2];for(let i=2;i>0;i--){let j=Math.floor(Math.random()*(i+1));[likes[i],likes[j]]=[likes[j],likes[i]]}}while(likes.join()===last)
+ if(replay){
+  const orders=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]].filter(order=>order.join()!==likes.join())
+  likes=orders[Math.floor(Math.random()*orders.length)]
+ }
  goal=rest;side=1;motion()
  hint.textContent='ลากผักไปป้อน หรือแตะผักแล้วแตะลูกเป็ด'
  $('#choices').innerHTML=ids.map(i=>'<button data-snack="'+i+'" aria-label="'+names[i]+'" aria-pressed="false">'+art(i+3)+'</button>').join('')
@@ -1141,10 +1164,10 @@ function snacks(){
    btn.setPointerCapture(e.pointerId)
   }
   btn.onlostpointercapture=()=>{if(food?.btn===btn)cancelFood()}
-  btn.onclick=e=>{if(!e.detail||performance.now()>ignore){
+  btn.onclick=e=>{
     selectSnack(+btn.dataset.snack)
     if(!e.detail)all('.chick').find(b=>!full.has(+b.dataset.bird))?.focus({preventScroll:true})
-   }}
+   }
  })
  tone(660)
 }
@@ -1176,7 +1199,7 @@ function moveSnack(e){
 }
 function finishSnack(e){
  if(food.ghost){
-  const el=recipient(e);ignore=performance.now()+380
+  const el=recipient(e);suppressClick=food.btn
   if(el)give(el)
   else hint.textContent='แตะลูกเป็ดที่อยากป้อนได้เลย'
  }
@@ -1196,7 +1219,7 @@ function give(el){
  if(full.size===3){
   hint.textContent='อิ่มทั้งแก๊งแล้ว!'
   $('#choices').innerHTML='<button id="moreSnacks" class="option">เล่นอีกครั้ง</button>'
-  $('#moreSnacks').onclick=snacks
+  $('#moreSnacks').onclick=e=>{snacks(true);if(!e.detail)$('#choices button').focus({preventScroll:true})}
   dance();say('ขอบคุณที่แบ่งผักให้พวกเรานะ ♥')
  }
  if(keyboard)$('#choices button:not(:disabled)')?.focus({preventScroll:true})
